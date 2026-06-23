@@ -1,0 +1,24 @@
+# 编辑器 / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# AI 辅助工具本地配置（含本地路径，勿入库）
+.claude/
+.cursor/
+.codex/
+
+# Cloudflare Wrangler 本地缓存与 secret
+.wrangler/
+.dev.vars
+.dev.vars.*
+
+# Node（若日后加构建）
+node_modules/
+
+# 临时文件
+*.log
+tmp/

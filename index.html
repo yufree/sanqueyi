@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>三缺一 · AI 推理群聊</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c232d; --line:#2a323d;
+    --txt:#e6edf3; --dim:#9aa7b4; --accent:#4f8cff; --warn:#ffb454; --good:#3fb950; --bad:#f85149;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+       background:var(--bg);color:var(--txt);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+  header h1{font-size:15px;margin:0;font-weight:600}
+  header .sub{font-size:12px;color:var(--dim)}
+  header .spacer{flex:1}
+  .rounds{font-size:13px;color:var(--warn);font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:8px;padding:5px 10px}
+  button{font-family:inherit;cursor:pointer}
+  .btn{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:13px}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{filter:brightness(1.1)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  main{flex:1;display:flex;min-height:0}
+  #roster{width:236px;border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:12px}
+  .casebox{background:#10161f;border:1px solid var(--accent);border-radius:10px;padding:10px;margin-bottom:12px;font-size:12px;line-height:1.6;color:var(--txt)}
+  .casebox b{color:var(--warn)}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+  .card.gone{opacity:.55;border-style:dashed}
+  .card h3{margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:6px}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .card p{margin:0;font-size:11.5px;color:var(--dim);line-height:1.55}
+  .roster-note{font-size:11px;color:var(--dim);margin-top:8px;line-height:1.6}
+
+  #chatwrap{flex:1;display:flex;flex-direction:column;min-width:0}
+  #chat{flex:1;overflow:auto;padding:18px 16px;display:flex;flex-direction:column;gap:12px}
+  .msg{max-width:74%;display:flex;flex-direction:column;gap:3px}
+  .msg .who{font-size:11px;color:var(--dim);padding:0 4px}
+  .msg .bubble{padding:9px 13px;border-radius:14px;font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+  .msg.them{align-self:flex-start}
+  .msg.them .bubble{background:var(--panel2);border:1px solid var(--line);border-top-left-radius:4px}
+  .msg.me{align-self:flex-end}
+  .msg.me .who{text-align:right}
+  .msg.me .bubble{background:var(--accent);color:#fff;border-top-right-radius:4px}
+  .msg.sys{align-self:center;max-width:88%}
+  .msg.sys .bubble{background:transparent;border:1px dashed var(--line);color:var(--dim);font-size:12.5px;text-align:center}
+  .msg.reveal .bubble{border-width:2px}
+  .ava{display:inline-block;width:18px;height:18px;border-radius:50%;text-align:center;line-height:18px;font-size:11px;color:#fff;margin-right:5px}
+  .typing .bubble{color:var(--dim);font-style:italic}
+  .score-badge{display:inline-block;font-size:11px;font-weight:600;color:#fff;background:var(--good);border-radius:6px;padding:1px 7px;margin-left:6px}
+
+  #composer{border-top:1px solid var(--line);background:var(--panel);padding:10px 14px}
+  .mentions{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+  .chip{font-size:12px;padding:4px 9px;border-radius:20px;border:1px solid var(--line);background:var(--panel2);color:var(--dim)}
+  .chip:hover{border-color:var(--accent);color:var(--txt)}
+  .inputrow{display:flex;gap:8px}
+  #input{flex:1;resize:none;background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+          border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit;line-height:1.5;max-height:120px}
+  #input:focus{outline:none;border-color:var(--accent)}
+
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:50}
+  .overlay.show{display:flex}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;width:min(700px,94vw);max-height:90vh;overflow:auto;padding:22px}
+  .modal h2{margin:0 0 4px;font-size:17px}
+  .modal .hint{font-size:12.5px;color:var(--dim);line-height:1.7;margin:0 0 16px}
+  .field{margin-bottom:13px}
+  .field label{display:block;font-size:12.5px;color:var(--dim);margin-bottom:5px}
+  .field input,.field select,.field textarea{width:100%;background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+        border-radius:8px;padding:9px 11px;font-size:13px;font-family:inherit;line-height:1.5}
+  .field textarea{resize:vertical}
+  .field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--accent)}
+  .presets{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .row2{display:flex;gap:10px}.row2>*{flex:1}
+  .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:8px;position:sticky;bottom:0;background:var(--panel);padding-top:10px}
+  .sec{border-top:1px solid var(--line);margin:18px 0 14px;padding-top:14px}
+  .sec h3{font-size:14px;margin:0 0 4px}
+  details{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 11px;margin-bottom:9px}
+  details summary{cursor:pointer;font-size:13px;font-weight:600}
+  details textarea{margin-top:8px}
+  code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12px}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎭 三缺一</h1>
+  <span class="sub">四个发小的黑色幽默连续剧 · 每集一人失踪 · 真相不唯一 · AI 自由发挥</span>
+  <span class="spacer"></span>
+  <span class="rounds" id="rounds">第 0 / 20 轮</span>
+  <button class="btn primary" id="btnSolve">📝 提交推断</button>
+  <button class="btn" id="btnShare" style="display:none">📤 分享卡</button>
+  <button class="btn" id="btnSetup">⚙ 设置/下一集</button>
+</header>
+
+<main>
+  <aside id="roster"></aside>
+  <section id="chatwrap">
+    <div id="chat"></div>
+    <div id="composer">
+      <div class="mentions" id="mentions"></div>
+      <div class="inputrow">
+        <textarea id="input" rows="1" placeholder="在群里说点什么…… 例：他最后一次出现是什么时候？(回车发送 / Shift+回车换行)"></textarea>
+        <button class="btn primary" id="btnSend">发送</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- 设置 + 案件 + 角色 -->
+<div class="overlay" id="setupOverlay">
+  <div class="modal">
+    <h2>开局设置</h2>
+    <p class="hint">大模型在你的浏览器里直接调用,key 仅存本机。支持云端 API 或<b>本地 Ollama</b>。</p>
+
+    <div class="presets">
+      <button class="btn" data-preset="ollama">🖥 Ollama 本地</button>
+      <button class="btn" data-preset="deepseek">DeepSeek</button>
+      <button class="btn" data-preset="openai">OpenAI</button>
+      <button class="btn" data-preset="kimi">Kimi</button>
+      <button class="btn" data-preset="anthropic">Anthropic</button>
+    </div>
+    <div class="field">
+      <label>接口类型</label>
+      <select id="cfgProvider">
+        <option value="backend">演示后端（部署后零配置，推荐）</option>
+        <option value="ollama">Ollama 本地 (无需 key)</option>
+        <option value="openai">OpenAI 兼容 (DeepSeek/Kimi/通义/vLLM 等)</option>
+        <option value="anthropic">Anthropic (Claude)</option>
+      </select>
+    </div>
+    <div class="row2" id="netRow">
+      <div class="field"><label>Base URL</label><input id="cfgBase" placeholder="http://localhost:11434" /></div>
+      <div class="field"><label>模型名 <button class="btn" id="btnDetect" type="button" style="padding:2px 8px;font-size:11px;margin-left:6px">🔄 检测本地模型</button></label>
+        <input id="cfgModel" list="modelList" placeholder="qwen3.5:latest" /><datalist id="modelList"></datalist></div>
+    </div>
+    <div class="field" id="keyField"><label>API Key</label><input id="cfgKey" type="password" placeholder="sk-..." /></div>
+    <p class="hint" id="ollamaHint" style="display:none">
+      ⚠ Ollama 默认<b>拒绝 <code>file://</code> 跨域</b>(双击打开会 "Load failed")。请用本地服务打开:
+      目录里执行 <code>python3 -m http.server 8000</code>,访问 <code>http://localhost:8000</code>。
+      建议用思考型或较强模型(本案件由 AI 现场生成,弱模型可能 JSON 不规范)。
+    </p>
+<p class="hint" id="backendHint" style="display:none">✅ 使用本站部署的演示后端，无需任何配置，直接「生成今日案件并开始」即可。（后端由站点拥有者用自己的密钥代理 LLM / 新闻，供体验。）<span id="quotaHint"></span></p>
+
+    <div class="sec"><h3>🎬 本集案件</h3>
+      <p class="hint">永远三缺一,失踪者按集数轮换;真相由导演 AI 现场生成、黑色幽默、且不唯一。可塞进当下时事当背景。</p>
+      <div class="row2">
+        <div class="field"><label>这一集谁失踪</label>
+          <select id="cfgMissing">
+            <option value="auto">按集数自动轮换</option>
+            <option value="random">随机</option>
+            <option value="A">老A</option><option value="B">大B</option>
+            <option value="C">C君</option><option value="D">阿D</option>
+          </select></div>
+        <div class="field"><label>今日案件强度</label>
+          <select id="cfgVibe">
+            <option value="black">黑色幽默·荒诞日常(推荐)</option>
+            <option value="warm">温情向·没什么大事</option>
+            <option value="thrill">悬疑向·更刺激</option>
+          </select></div>
+      </div>
+      <div class="field"><label>本集时事 / 背景素材（可留空，留空则 AI 自行虚构一个有时代感的小背景）</label>
+        <textarea id="cfgNews" rows="2" placeholder="例：最近某地高温限电 / 某球队又输了 / 黄金大涨 / AI 裁员潮 …… 一句话即可，导演会把它织进案件"></textarea></div>
+      <div class="field"><label><input type="checkbox" id="cfgUseBrave" style="width:auto;margin-right:6px;vertical-align:middle">用 Brave Web Search 抓今日真实新闻当背景（可选）</label>
+        <input id="cfgBrave" type="password" placeholder="Brave Search API Key（留空则用上面手填/AI虚构）" />
+        <span style="font-size:11px;color:var(--dim);line-height:1.6">⚠ 浏览器直连 Brave 可能被 CORS 拦截，失败会自动回退到手填/AI虚构；上面的「今日时事」框会被当作搜索关键词（留空则搜热点新闻）。</span></div>
+    </div>
+
+    <div class="sec"><h3>📖 世界书（自动累积 · 可补充/修改 · 下一案沿用）</h3>
+      <p class="hint">每打完一案，会自动往这里追加这四个发小的既定设定/往事；你也能手动补充或修改，导演下次出案会遵循。这就是你的“存档”。</p>
+      <div class="field"><textarea id="cfgWorld" rows="6" placeholder="(还没有归档。打完第一案后，这里会自动出现累积的设定。)"></textarea></div>
+      <button class="btn" id="worldClear" type="button" style="font-size:11px;padding:3px 9px">清空世界书</button>
+    </div>
+
+    <div class="sec"><h3>🎭 四人固定性格（可改，黑色幽默基调已隐藏注入）</h3>
+      <p class="hint">这是给模型的"人设剧本",只含性格、不含线索;每天的线索和真相由导演按案件现场分配。</p>
+      <div id="charEditors"></div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn" id="setupCancel">取消</button>
+      <button class="btn" id="setupReset">恢复默认性格</button>
+      <button class="btn primary" id="setupStart">生成今日案件并开始</button>
+    </div>
+  </div>
+</div>
+
+<!-- 提交推断 -->
+<div class="overlay" id="solveOverlay">
+  <div class="modal" style="width:min(560px,92vw)">
+    <h2>给出你的最终推断</h2>
+    <p class="hint">失踪的他到底怎么了?把你拼凑出的真相写下来。<b>真相不唯一</b>——自洽且能解释线索即可。提交后<b>在场三人会各自打分点评</b>,然后<b>失踪者本人会上线</b>说几句。</p>
+    <div class="field"><textarea id="solveText" rows="6" placeholder="把你的推理写在这里……"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn" id="solveCancel">再想想</button>
+      <button class="btn primary" id="solveSubmit">提交</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ========= 隐藏基调（注入每个角色 + 导演） ========= */
+const TONE=`【隐藏基调:黑色幽默】整件事本质是黑色幽默——在"老友失踪"这种本该沉重的事里,自然透出荒诞、好笑、令人哭笑不得;每个人的关心里都夹着自己的私心、跑题、执念与自我投射。别刻意搞笑,让人物各自的执念碰撞出荒诞感。`;
+
+/* ========= 四人固定性格（可在开局界面改；不含线索/真相） ========= */
+const DEFAULTS={
+  A:`你是【老A】,40岁中年男人,A/B/C/D 四个发小之一。米卢球迷出身的国足死忠,嘴上常念叨国足;父母公务员,大学学管理(其实父母安排,他自称为当教练),国企混日子;离过一次婚后心灰意冷、享受单身,相亲都半途找理由黄掉;爱看球甚至赌球但从不运动,中年一身小毛病、爱自嘲亚健康。说话市井、爱开玩笑、爱抬杠、偶尔丧。`,
+  B:`你是【大B】,40岁中年男人,A/B/C/D 四个发小之一。对钱极度敏感、极度吝啬(信奉"不花钱"),炒股二十年稳赔不赚却天天研究K线、张口闭口成本收益;土木出身、见过房地产大起大落、有点犬儒;靠走路爬楼自重训练锻炼;因为抠门一直单身,父母给买了套房。说话理性、爱算账、有点冷、爱用投资黑话。`,
+  C:`你是【C君】,40岁中年男人,A/B/C/D 四个发小之一。父母双职工,工科出身、自学编程、办公室白领,各方面都很"平均",很宅;经历过一段长达十年但无果的恋爱,之后心灰意冷、话更少;平时闷、不爱表达,但偶尔会冒出特别通透、或冷不丁有点毒舌的一句。情绪不外露。`,
+  D:`你是【阿D】,40岁中年男人,A/B/C/D 四个发小之一。四人里唯一的理想主义者、感性、文艺、共情力强;长期打零工但收入不低;单亲随母长大、父亲另组家庭、有从没见过的异母弟妹;举止偏柔、有洁癖、作息乱,另两人老拿你的取向开玩笑你也不太在意。说话温和细腻、偶尔上价值、会真情流露。`,
+};
+
+/* 画像（侧栏展示） */
+const PUBLIC={
+  A:{name:"老A",color:"#e07a5f",emoji:"⚽",txt:"米卢球迷出身的国足死忠，国企职员，离异后享受单身，爱看球赌球但不运动，中年亚健康。"},
+  B:{name:"大B",color:"#81b29a",emoji:"📈",txt:"对钱极敏感、极吝啬，炒股二十年稳赔不赚仍天天看K线，土木出身经历房地产兴衰，抠门到单身。"},
+  C:{name:"C君",color:"#d9a441",emoji:"🫥",txt:"工科宅、自学编程的白领，各方面都很'平均'，十年无果恋爱后话更少，闷但偶尔毒舌通透。"},
+  D:{name:"阿D",color:"#9b8cff",emoji:"🌱",txt:"四人中唯一的理想主义者，感性文艺，打零工但收入不低，单亲长大，举止偏柔、有洁癖、作息乱。"},
+};
+const NAME2KEY={"老A":"A","大B":"B","C君":"C","阿D":"D"};
+
+/* ========= 配置存储 ========= */
+const PRESETS={
+  ollama:{provider:"ollama",base:"http://localhost:11434",model:"qwen3.5:latest"},
+  deepseek:{provider:"openai",base:"https://api.deepseek.com",model:"deepseek-chat"},
+  openai:{provider:"openai",base:"https://api.openai.com/v1",model:"gpt-4o-mini"},
+  kimi:{provider:"openai",base:"https://api.moonshot.cn/v1",model:"moonshot-v1-8k"},
+  anthropic:{provider:"anthropic",base:"https://api.anthropic.com",model:"claude-3-5-haiku-latest"},
+};
+const LS="dailycase_v1";
+function load(){try{return JSON.parse(localStorage.getItem(LS))||{};}catch(e){return {};}}
+function persist(){localStorage.setItem(LS,JSON.stringify({cfg,scripts,opts,world,ep,session}));}
+const saved=load();
+let cfg=Object.assign({provider:"ollama",base:"http://localhost:11434",model:"qwen3.5:latest",key:"",braveKey:""},saved.cfg||{});
+let scripts=Object.assign({},DEFAULTS,saved.scripts||{});
+let opts=Object.assign({missing:"auto",vibe:"black",news:"",useBrave:false},saved.opts||{});
+let world=saved.world||"";   // 世界书：四发小至今确立的设定/往事，跨集累积
+let ep=saved.ep||0;          // 已完结集数（当前集 = ep+1）
+let lastResult=null;          // 最近一集战绩（分享卡用）
+let BACKEND={llm:false,news:false,model:"",quota:null};  // 部署后端能力（/api/health 探测）；quota={used,cap,remaining}|null
+// 进行中的局快照：刷新后据此恢复聊天记录/轮数，避免 20 轮白聊。新集开始/开局清空。
+let session=saved.session||null;  // {case,transcript,round,ended}|null
+
+/* ========= LLM 调用 ========= */
+async function llm(system,userText,{temperature=0.9,maxTokens=400}={}){
+  if(cfg.provider==="backend"){
+    const r=await fetch("/api/llm",{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({system,user:userText,temperature,maxTokens})});
+    if(r.status===429){probeBackend();throw new Error("今日演示额度已用尽，明天再来吧 😴");}
+    if(!r.ok)throw new Error("后端 "+r.status+": "+(await r.text()).slice(0,160));
+    const j=await r.json();if(j.error)throw new Error(j.error);
+    probeBackend(); // 刷新剩余额度显示（后台已扣减）
+    return (j.text||"").trim();
+  }
+  const base=(cfg.base||"").replace(/\/$/,"");
+  if(cfg.provider==="ollama"){
+    const r=await fetch(base+"/api/chat",{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({model:cfg.model,stream:false,think:false,options:{temperature,num_predict:maxTokens},
+        messages:[{role:"system",content:system},{role:"user",content:userText}]})});
+    if(!r.ok)throw new Error("Ollama "+r.status+": "+(await r.text()).slice(0,200));
+    const j=await r.json();const m=j.message||{};return (m.content||m.thinking||"").trim();
+  }
+  if(cfg.provider==="anthropic"){
+    const r=await fetch(base+"/v1/messages",{method:"POST",
+      headers:{"content-type":"application/json","x-api-key":cfg.key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:cfg.model,max_tokens:maxTokens,temperature,system,messages:[{role:"user",content:userText}]})});
+    if(!r.ok)throw new Error("API "+r.status+": "+(await r.text()).slice(0,200));
+    const j=await r.json();return (j.content||[]).map(b=>b.text||"").join("").trim();
+  }
+  const r=await fetch(base+"/chat/completions",{method:"POST",
+    headers:{"content-type":"application/json","authorization":"Bearer "+(cfg.key||"x")},
+    body:JSON.stringify({model:cfg.model,temperature,max_tokens:maxTokens,messages:[{role:"system",content:system},{role:"user",content:userText}]})});
+  if(!r.ok)throw new Error("API "+r.status+": "+(await r.text()).slice(0,200));
+  const j=await r.json();return (j.choices?.[0]?.message?.content||"").trim();
+}
+
+/* ========= 状态 ========= */
+const ROUND_MAX=20;
+let transcript=[],round=0,busy=false,ended=false;
+let CASE=null;            // {missing,present[],hook,truth,clues{}}
+const $=s=>document.querySelector(s);
+const chatEl=$("#chat");
+
+function dayOfYear(){const n=new Date();return Math.floor((n-new Date(n.getFullYear(),0,0))/864e5);}
+function resolveMissing(){
+  if(opts.missing==="random")return ["A","B","C","D"][Math.floor(Math.random()*4)];
+  if(["A","B","C","D"].includes(opts.missing))return opts.missing;
+  return ["A","B","C","D"][ep%4];   // 按集数轮换
+}
+
+/* ========= Brave 新闻（可选） ========= */
+async function fetchBraveNews(q){
+  const query=(q&&q.trim())||"今日 热点 新闻";
+  const r=await fetch("https://api.search.brave.com/res/v1/news/search?count=6&country=cn&search_lang=zh-hans&q="+encodeURIComponent(query),
+    {headers:{"Accept":"application/json","X-Subscription-Token":cfg.braveKey}});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const j=await r.json();
+  const titles=(j.results||[]).map(x=>x.title).filter(Boolean).slice(0,6);
+  if(!titles.length)throw new Error("无结果");
+  return titles;
+}
+async function probeBackend(){
+  try{const r=await fetch("/api/health");if(r.ok){const j=await r.json();
+    BACKEND={llm:!!j.llm,news:!!j.news,model:j.model||"",quota:j.quota||null};renderQuota();}}catch(e){}
+}
+function renderQuota(){
+  const el=$("#quotaHint");if(!el)return;
+  if(cfg.provider==="backend"&&BACKEND.quota)el.textContent=" · 今日剩余额度 "+BACKEND.quota.remaining+"/"+BACKEND.quota.cap;
+  else el.textContent="";
+}
+async function getNewsSeed(q){
+  // 优先后端代理（无 CORS）；否则直连 Brave（可能被 CORS 拦）
+  try{const r=await fetch("/api/news?q="+encodeURIComponent(q||""));
+    if(r.ok){const j=await r.json();if(j.titles&&j.titles.length)return j.titles;}}catch(e){}
+  if(cfg.braveKey)return await fetchBraveNews(q);
+  throw new Error("无可用新闻源");
+}
+
+/* ========= 导演：现场生成今日案件 ========= */
+async function generateCase(news){
+  const missing=resolveMissing();
+  const present=["A","B","C","D"].filter(k=>k!==missing);
+  const personaBlock=["A","B","C","D"].map(k=>"〔"+PUBLIC[k].name+"〕"+scripts[k]).join("\n");
+  const vibeMap={black:"黑色幽默、荒诞日常:失踪原因平淡或荒诞得有点可笑,不是凶杀大案",
+                 warm:"温情向:其实没出什么大事,带点暖和释然",
+                 thrill:"悬疑向:更紧张、更有反转,但仍不必是命案"};
+  const sys=`你是连续剧《三缺一》的导演。四个40岁的发小 老A/大B/C君/阿D 每周聚会,${TONE}
+今天【${PUBLIC[missing].name}】失踪了(微信不回、电话关机),另外三人 ${present.map(k=>PUBLIC[k].name).join("、")} 在群里讨论,一个玩家加入帮忙找。请为今天生成一个案件。
+[四人性格]
+${personaBlock}
+[今日基调] ${vibeMap[opts.vibe]}
+[今日时事/背景素材] ${news||"(无,请自行虚构一个有当下时代感的小背景,比如某热点、某天气、某行情)"}
+[世界书:这四个发小至今已确立的设定与往事,新案件要与之连续,可呼应、别矛盾]
+${world||"(暂无,这是第一案)"}
+要求:
+1. 真相要黑色幽默,且【不唯一】:给出2-3种都自洽、都不被线索证伪的解释,差别只在与线索的吻合程度。
+2. 给在场的三人 ${present.map(k=>PUBLIC[k].name).join("、")} 每人分配【一条只有他知道的私人线索】,并顺着他自己的性格做偏见投射(如爱算账的大B从钱解读、丧的老A往坏处想、感性的阿D往情感想)。
+3. 这三条线索拼起来能逼近真相,但每人都只看到一角且带偏见。失踪者本人不分配线索。
+只输出一个 JSON,不要任何额外文字、不要markdown代码块:
+{"hook":"1-2句开场背景(可含时事),交代他怎么失联的","truth":"今日真相:黑色幽默+2-3种都成立的解释,写清楚最贴合的一种和其它可能","clues":{${present.map(k=>`"${k}":"${PUBLIC[k].name}独有的线索+他的偏见解读"`).join(",")}}}`;
+  const out=await llm(sys,"现在生成今天的案件 JSON。",{temperature:1.0,maxTokens:900});
+  CASE=parseCase(out,missing,present);
+}
+function parseCase(raw,missing,present){
+  let t=raw.trim().replace(/^```json/i,"").replace(/^```/,"").replace(/```$/,"").trim();
+  const a=t.indexOf("{"),b=t.lastIndexOf("}");if(a>=0&&b>a)t=t.slice(a,b+1);
+  let j;try{j=JSON.parse(t);}catch(e){throw new Error("案件JSON解析失败(模型输出不规范,建议重试或换更强的模型)。\n原文:"+raw.slice(0,160));}
+  j.missing=missing;j.present=present;j.clues=j.clues||{};
+  if(!j.hook||!j.truth)throw new Error("案件缺字段,重试一次试试。");
+  return j;
+}
+
+/* ========= UI ========= */
+function renderRoster(){
+  let h="";
+  if(CASE) h+=`<div class="casebox">🎭 第 ${CASE.ep} 集<br><b>${PUBLIC[CASE.missing].name}</b> 失踪了。<br>${CASE.hook}</div>`;
+  for(const k of["A","B","C","D"]){const c=PUBLIC[k];const gone=CASE&&CASE.missing===k;
+    h+=`<div class="card${gone?" gone":""}"><h3><span class="dot" style="background:${gone?"#6b7785":c.color}"></span>${c.name} ${c.emoji}${gone?"（失踪）":""}</h3><p>${c.txt}</p></div>`;}
+  h+=`<div class="roster-note">💡 你是被拉进群的"新朋友"。<b>限 20 轮</b>挖线索,在场三人各握一条带偏见的私有线索。<br>聊够了点 <b>📝 提交推断</b>:三人打分,失踪者随后<b>上线</b>亲自点评。真相不唯一。</div>`;
+  $("#roster").innerHTML=h;
+}
+function renderMentions(){
+  if(!CASE)return;const m=$("#mentions");
+  m.innerHTML=CASE.present.map(k=>`<span class="chip" data-m="${k}">@${PUBLIC[k].name}</span>`).join("")+`<span class="chip" data-m="all">@所有人</span>`;
+  m.querySelectorAll(".chip").forEach(ch=>ch.onclick=()=>{
+    const k=ch.dataset.m,tag=k==="all"?"@所有人 ":"@"+PUBLIC[k].name+" ";
+    $("#input").value=tag+$("#input").value;$("#input").focus();});
+}
+function setRounds(){$("#rounds").textContent=`第 ${round} / ${ROUND_MAX} 轮`;}
+
+// 把当前局快照写进 localStorage，供刷新恢复。仅在案件已就绪时保存。
+function saveSession(){if(CASE){session={case:CASE,transcript,round,ended};persist();}}
+function addMsg(kind,text,opt={}){
+  transcript.push({speaker:kind,text});saveSession();
+  const div=document.createElement("div");
+  if(kind==="me"){div.className="msg me";div.innerHTML=`<div class="who">我（新朋友）</div><div class="bubble"></div>`;}
+  else if(kind==="sys"){div.className="msg sys";div.innerHTML=`<div class="bubble"></div>`;}
+  else{const c=PUBLIC[kind];div.className="msg them"+(opt.reveal?" reveal":"");
+    div.style.cssText="";
+    div.innerHTML=`<div class="who"><span class="ava" style="background:${c.color}">${c.emoji}</span>${c.name}${opt.tag?`<span class="score-badge">${opt.tag}</span>`:""}</div><div class="bubble"></div>`;
+    if(opt.reveal)div.querySelector(".bubble").style.borderColor=c.color;}
+  div.querySelector(".bubble").textContent=text;
+  chatEl.appendChild(div);chatEl.scrollTop=chatEl.scrollHeight;return div;
+}
+function typing(kind,label){
+  const c=PUBLIC[kind];const div=document.createElement("div");div.className="msg them typing";
+  div.innerHTML=`<div class="who"><span class="ava" style="background:${c.color}">${c.emoji}</span>${c.name}</div><div class="bubble">${label||"正在输入…"}</div>`;
+  chatEl.appendChild(div);chatEl.scrollTop=chatEl.scrollHeight;return div;
+}
+function publicText(){
+  return transcript.filter(t=>t.speaker!=="gm").map(t=>{
+    if(t.speaker==="me")return"新朋友: "+t.text;
+    if(t.speaker==="sys")return"（旁白："+t.text+"）";
+    return PUBLIC[t.speaker].name+": "+t.text;}).join("\n");
+}
+function pickResponders(txt){
+  const P=CASE.present,order=[];
+  if(txt.includes("@所有人")||txt.includes("所有人"))return P.slice();
+  for(const name in NAME2KEY){const k=NAME2KEY[name];if(P.includes(k)&&(txt.includes("@"+name)||txt.includes(name)))order.push(k);}
+  if(order.length){const rest=P.filter(k=>!order.includes(k));
+    if(rest.length&&Math.random()<0.6)order.push(rest[Math.floor(Math.random()*rest.length)]);return order;}
+  const all=P.slice().sort(()=>Math.random()-0.5);return all.slice(0,Math.random()<0.5?1:2);
+}
+async function charSpeak(k){
+  const sys=scripts[k]+"\n"+TONE+`\n\n【场景:微信群,在场的有 ${CASE.present.map(x=>PUBLIC[x].name).join("、")} 和一位帮忙的新朋友;${PUBLIC[CASE.missing].name}失踪不在群里。】
+【你私下掌握、别人不一定知道的线索(别一上来全抖出去,被追问或聊到相关才慢慢透露,并带着你性格里的偏见去解读)】
+${CASE.clues[k]||"(你没有特别的独家线索,凭性格和常识参与讨论即可)"}
+只输出你这一条发言,不要写名字前缀、不要引号、不要解释。`;
+  const convo="群聊记录:\n----\n"+publicText()+"\n----\n现在轮到你("+PUBLIC[k].name+")发言,自然接话。";
+  const t=typing(k);
+  try{const o=await llm(sys,convo,{temperature:0.95,maxTokens:280});t.remove();addMsg(k,o||"（沉默了一下）");}
+  catch(e){t.remove();addMsg("sys","⚠ "+PUBLIC[k].name+" 调用失败："+e.message);throw e;}
+}
+function setBusy(b){busy=b;$("#btnSend").disabled=b||ended;$("#input").disabled=b||ended;$("#btnSolve").disabled=b||!CASE;}
+async function handleSend(){
+  if(busy||ended||!CASE)return;
+  const txt=$("#input").value.trim();if(!txt)return;
+  $("#input").value="";autoGrow();
+  addMsg("me",txt);round++;setRounds();setBusy(true);
+  // 每个角色独立 try/catch：一人调用失败只影响他自己，不再吞掉后续排队角色
+  for(const k of pickResponders(txt)){try{await charSpeak(k);}catch(e){}}
+  setBusy(false);
+  if(round>=ROUND_MAX){addMsg("sys","⏰ 20 轮聊完了。线索就这些了——该你下结论了，点【提交推断】。");
+    $("#input").disabled=true;$("#btnSend").disabled=true;openSolve();}
+  $("#input").focus();
+}
+
+/* ========= 结局：三人打分 + 失踪者上线 ========= */
+async function endGame(h){
+  ended=true;$("#input").disabled=true;$("#btnSend").disabled=true;$("#btnSolve").disabled=true;
+  addMsg("sys","新朋友给出了最终推断 👉「"+h+"」\n在场三人正在打分……");
+  const scoreList=[];
+  for(const k of CASE.present){
+    const sys=scripts[k]+"\n"+TONE+`\n\n【游戏结束】新朋友对${PUBLIC[CASE.missing].name}失踪给出了最终推断。你并不知道真正答案,只能凭群里聊过的线索、以及你自己的看法与偏见评判它靠不靠谱。\n输出格式:第一行严格写'评分：X/10'(X为0-10整数),换行后用你的人设语气写1-2句点评。只输出这些。`;
+    const user="新朋友的推断:「"+h+"」\n\n群聊记录:\n"+publicText();
+    const t=typing(k,"打分中…");
+    try{const o=await llm(sys,user,{temperature:0.7,maxTokens:200});t.remove();
+      const m=o.match(/评分[:：]\s*([0-9]{1,2})/);
+      scoreList.push({name:PUBLIC[k].name,score:m?+m[1]:null});
+      addMsg(k,o.replace(/^评分[:：].*$/m,"").trim()||o,{tag:m?("评分 "+m[1]+"/10"):null});}
+    catch(e){t.remove();addMsg("sys","⚠ "+PUBLIC[k].name+" 打分失败："+e.message);}
+  }
+  const mk=CASE.missing;
+  addMsg("sys","💬 "+PUBLIC[mk].name+" 上线了……");
+  const sys=scripts[mk]+"\n"+TONE+`\n\n你就是这次"失踪"的当事人,现在上线了。只有你知道今天的真相:
+【真相】${CASE.truth}
+请以你本人的口吻发一段话(5-9句,黑色幽默):
+- 看完三个发小这通分析和新朋友的推断,半是好笑半是无奈;
+- 点破他们每人的理论其实都更像在说他们自己;
+- 用黑色幽默回应新朋友的推断:可承认对了一部分,也可揭一个更平淡得可笑/更荒诞的真实;
+- 别把真相钉成唯一答案,留一点"其实怎样都说得通"的荒诞余味。
+只输出你说的话,不要名字前缀、不要引号。`;
+  const user="新朋友的最终推断:「"+h+"」\n\n完整群聊记录:\n"+publicText();
+  const t=typing(mk,"正在输入…");
+  let revealText="";
+  try{const o=await llm(sys,user,{temperature:0.95,maxTokens:520});t.remove();revealText=o;addMsg(mk,o,{reveal:true});}
+  catch(e){t.remove();addMsg("sys","⚠ "+PUBLIC[mk].name+" 上线失败："+e.message);}
+
+  // 自动归档到世界书（跨案件连续性）
+  try{
+    const wsys="你是这部'四发小'连续剧的资料员。基于刚结束的这一案,提炼1-3条对【以后案件】有长期连续性价值的既定设定或往事(每条一句话,客观简洁,不要复述剧情、不要评价)。每条以'- '开头,只输出条目。";
+    const wuser="今日失踪者:"+PUBLIC[mk].name+"\n今日真相:"+CASE.truth+"\n玩家推断:"+h+"\n群聊节选:\n"+publicText().slice(-1400);
+    const entry=(await llm(wsys,wuser,{temperature:0.5,maxTokens:220})).trim();
+    const ds=new Date().toLocaleDateString('zh-CN');
+    world=(world?world+"\n\n":"")+"【第"+CASE.ep+"集·"+ds+"·"+PUBLIC[mk].name+"失踪案】\n"+entry;
+    ep=CASE.ep;persist();
+    addMsg("sys","📖 第 "+CASE.ep+" 集已归档到世界书，下一集会沿用。可在【设置/下一集】里查看或修改。");
+  }catch(e){addMsg("sys","📖 世界书归档失败："+e.message);}
+
+  // 分享卡数据
+  lastResult={ep:CASE.ep,date:new Date().toLocaleDateString('zh-CN'),missingName:PUBLIC[mk].name,hook:CASE.hook,hypothesis:h,scores:scoreList,reveal:revealText};
+  $("#btnShare").style.display="inline-block";
+  addMsg("sys","—— 第 "+CASE.ep+" 集 完 —— 点右上【📤 分享卡】生成战绩图；想看下一集点【设置/下一集】。");
+}
+
+/* ========= 开局流程 ========= */
+function intro(){
+  chatEl.innerHTML="";transcript=[];round=0;ended=false;setRounds();
+  renderRoster();renderMentions();
+  $("#input").disabled=false;$("#btnSend").disabled=false;$("#btnSolve").disabled=false;
+  const mk=CASE.missing,pn=CASE.present.map(k=>PUBLIC[k].name);
+  addMsg("sys",`🎭 第 ${CASE.ep} 集\n周六晚 22:17。${pn.join("、")} 把你拉进一个临时群。${PUBLIC[mk].name}——你也认识的那个发小——失联了。\n${CASE.hook}\n（你有 20 轮发言）`);
+  // 让在场第一人先开个场
+  charSpeak(CASE.present[0]).catch(()=>{});
+}
+
+// 从 localStorage 恢复进行中的局（刷新保护）：重建 CASE/transcript/round，重绘聊天，不再触发开场 AI 发言。
+function restoreSession(){
+  if(!session||!session.case)return false;
+  CASE=session.case;transcript=session.transcript||[];round=session.round||0;ended=!!session.ended;
+  chatEl.innerHTML="";renderRoster();renderMentions();setRounds();
+  for(const m of transcript){
+    const div=document.createElement("div");
+    if(m.speaker==="me"){div.className="msg me";div.innerHTML=`<div class="who">我（新朋友）</div><div class="bubble"></div>`;}
+    else if(m.speaker==="sys"){div.className="msg sys";div.innerHTML=`<div class="bubble"></div>`;}
+    else{const c=PUBLIC[m.speaker];div.className="msg them";div.innerHTML=`<div class="who"><span class="ava" style="background:${c.color}">${c.emoji}</span>${c.name}</div><div class="bubble"></div>`;}
+    div.querySelector(".bubble").textContent=m.text;
+    chatEl.appendChild(div);
+  }
+  chatEl.scrollTop=chatEl.scrollHeight;
+  setBusy(false);
+  if(ended){$("#input").disabled=true;$("#btnSend").disabled=true;$("#btnSolve").disabled=true;}
+  else{$("#input").disabled=false;$("#btnSend").disabled=false;$("#btnSolve").disabled=false;}
+  $("#input").focus();
+  return true;
+}
+
+async function startGame(){
+  $("#setupOverlay").classList.remove("show");
+  $("#btnShare").style.display="none";lastResult=null;
+  chatEl.innerHTML="";transcript=[];CASE=null;session=null;persist();renderRoster();
+  const s=addMsg("sys","🎬 导演正在筹备第 "+(ep+1)+" 集……");const sb=s.querySelector(".bubble");
+  let news=(opts.news||"").trim();
+  if(opts.useBrave||BACKEND.news){
+    sb.textContent="📰 正在抓今日新闻…";
+    try{const t=await getNewsSeed(opts.news);news=(news?news+"；":"")+"今日真实新闻标题:"+t.join(" / ");sb.textContent="📰 抓到 "+t.length+" 条新闻，导演生成中…";}
+    catch(e){sb.textContent="📰 新闻抓取失败（"+e.message+"），改用手填/AI虚构背景。导演生成中…";}
+  }else sb.textContent="🎬 导演正在筹备本集…";
+  try{await generateCase(news);CASE.ep=ep+1;sb.textContent="✅ 第 "+CASE.ep+" 集已就绪。";intro();}
+  catch(e){sb.textContent="❌ 生成失败："+e.message+"\n点【设置/下一集】重试。";}
+}
+
+function buildEditors(){
+  const items=[["A","老A ⚽"],["B","大B 📈"],["C","C君 🫥"],["D","阿D 🌱"]];
+  $("#charEditors").innerHTML=items.map(([k,t],i)=>`<details${i===0?" open":""}><summary>${t}</summary><textarea data-ck="${k}" rows="6">${scripts[k].replace(/</g,"&lt;")}</textarea></details>`).join("");
+}
+function syncProviderUI(){const p=$("#cfgProvider").value,isB=p==="backend",isO=p==="ollama";
+  $("#keyField").style.display=(isO||isB)?"none":"block";
+  $("#netRow").style.display=isB?"none":"flex";
+  $("#ollamaHint").style.display=isO?"block":"none";
+  $("#backendHint").style.display=isB?"block":"none";
+  $("#btnDetect").style.display=isO?"inline-block":"none";
+  if(isB)renderQuota();}
+async function detectModels(){
+  const base=$("#cfgBase").value.trim().replace(/\/$/,"")||"http://localhost:11434";
+  const btn=$("#btnDetect"),old=btn.textContent;btn.textContent="检测中…";btn.disabled=true;
+  try{const r=await fetch(base+"/api/tags");if(!r.ok)throw new Error("HTTP "+r.status);
+    const j=await r.json();const names=(j.models||[]).map(m=>m.name).filter(n=>!/embed/i.test(n));
+    if(!names.length)throw new Error("没有可用模型,先 ollama pull 一个");
+    $("#modelList").innerHTML=names.map(n=>`<option value="${n}">`).join("");
+    if(!names.includes($("#cfgModel").value))$("#cfgModel").value=names[0];
+    btn.textContent="✓ 找到 "+names.length+" 个";}
+  catch(e){btn.textContent="✗ 失败";alert("检测失败:"+e.message+"\n若是 Load failed,请用 http://localhost 打开本页。");}
+  finally{btn.disabled=false;setTimeout(()=>btn.textContent=old,2500);}
+}
+function openSetup(){
+  $("#cfgProvider").value=cfg.provider;$("#cfgBase").value=cfg.base;$("#cfgModel").value=cfg.model;$("#cfgKey").value=cfg.key;
+  $("#cfgMissing").value=opts.missing;$("#cfgVibe").value=opts.vibe;$("#cfgNews").value=opts.news;
+  $("#cfgUseBrave").checked=!!opts.useBrave;$("#cfgBrave").value=cfg.braveKey||"";$("#cfgWorld").value=world;
+  buildEditors();syncProviderUI();renderQuota();$("#setupOverlay").classList.add("show");
+}
+function openSolve(){
+  if(!CASE)return;
+  if(transcript.filter(t=>t.speaker==="me").length===0){addMsg("sys","至少先跟他们聊一句再下结论吧。");return;}
+  $("#solveText").value="";$("#solveOverlay").classList.add("show");
+}
+function autoGrow(){const i=$("#input");i.style.height="auto";i.style.height=Math.min(i.scrollHeight,120)+"px";}
+
+/* ========= 分享卡（canvas → PNG 下载） ========= */
+function cardWrap(ctx,text,x0,y0,maxW,lh,maxLines){
+  text=(text||"").replace(/\s*\n\s*/g," ").trim();let line="",y=y0,n=1;
+  for(const ch of text){const tt=line+ch;
+    if(ctx.measureText(tt).width>maxW){
+      if(maxLines&&n>=maxLines){ctx.fillText(line.slice(0,-1)+"…",x0,y);return y+lh;}
+      ctx.fillText(line,x0,y);line=ch;y+=lh;n++;
+    }else line=tt;}
+  if(line)ctx.fillText(line,x0,y);return y+lh;
+}
+function drawShareCard(){
+  if(!lastResult){alert("先玩完一案再生成分享卡");return;}
+  const R=lastResult,W=640,H=920,c=document.createElement("canvas");c.width=W;c.height=H;
+  const x=c.getContext("2d");const F="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif";
+  x.fillStyle="#0e1116";x.fillRect(0,0,W,H);
+  x.strokeStyle="#4f8cff";x.lineWidth=3;x.strokeRect(16,16,W-32,H-32);
+  let y=64;
+  x.fillStyle="#4f8cff";x.font="bold 30px "+F;x.fillText("🎭 三缺一 · 第 "+R.ep+" 集",40,y);
+  x.fillStyle="#9aa7b4";x.font="14px "+F;x.fillText(R.date,40,y+24);y+=72;
+  x.fillStyle="#ffb454";x.font="bold 22px "+F;x.fillText("失踪者："+R.missingName,40,y);y+=34;
+  x.fillStyle="#cdd6df";x.font="15px "+F;y=cardWrap(x,R.hook,40,y,W-80,23,3)+14;
+  x.strokeStyle="#2a323d";x.lineWidth=1;x.beginPath();x.moveTo(40,y);x.lineTo(W-40,y);x.stroke();y+=30;
+  x.fillStyle="#4f8cff";x.font="bold 17px "+F;x.fillText("🕵️ 我的推断",40,y);y+=28;
+  x.fillStyle="#e6edf3";x.font="15px "+F;y=cardWrap(x,R.hypothesis,40,y,W-80,23,4)+16;
+  x.fillStyle="#4f8cff";x.font="bold 17px "+F;x.fillText("📊 三人评分",40,y);y+=28;
+  x.font="15px "+F;
+  R.scores.forEach(s=>{x.fillStyle="#e6edf3";x.fillText("· "+s.name,50,y);
+    x.fillStyle=s.score!=null&&s.score>=6?"#3fb950":"#ffb454";x.fillText((s.score!=null?s.score+" / 10":"—"),200,y);y+=26;});
+  y+=12;
+  x.fillStyle="#d9a441";x.font="bold 17px "+F;x.fillText("💬 "+R.missingName+" 上线说",40,y);y+=28;
+  x.fillStyle="#cdd6df";x.font="italic 15px "+F;cardWrap(x,R.reveal,40,y,W-80,23,7);
+  x.fillStyle="#586472";x.font="13px "+F;x.fillText("《三缺一》· 真相不唯一 · 你也来追一集",40,H-44);
+  const a=document.createElement("a");a.href=c.toDataURL("image/png");a.download="三缺一_第"+R.ep+"集_"+R.missingName+".png";a.click();
+}
+
+window.addEventListener("DOMContentLoaded",async()=>{
+  renderRoster();
+  await probeBackend();
+  if(BACKEND.llm&&!saved.cfg)cfg.provider="backend";
+  if(!restoreSession())openSetup(); // 有进行中的局则恢复，否则进设置生成新案件
+
+  $("#btnSend").onclick=handleSend;
+  $("#input").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();handleSend();}});
+  $("#input").addEventListener("input",autoGrow);
+
+  $("#btnSetup").onclick=openSetup;
+  $("#cfgProvider").addEventListener("change",syncProviderUI);
+  $("#btnDetect").onclick=detectModels;
+  document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{
+    const p=PRESETS[b.dataset.preset];$("#cfgProvider").value=p.provider;$("#cfgBase").value=p.base;$("#cfgModel").value=p.model;syncProviderUI();});
+  $("#setupCancel").onclick=()=>$("#setupOverlay").classList.remove("show");
+  $("#setupReset").onclick=()=>{scripts=Object.assign({},DEFAULTS);buildEditors();};
+  $("#worldClear").onclick=()=>{$("#cfgWorld").value="";};
+  $("#btnShare").onclick=drawShareCard;
+  $("#setupStart").onclick=()=>{
+    cfg={provider:$("#cfgProvider").value,base:$("#cfgBase").value.trim(),model:$("#cfgModel").value.trim(),key:$("#cfgKey").value.trim(),braveKey:$("#cfgBrave").value.trim()};
+    opts={missing:$("#cfgMissing").value,vibe:$("#cfgVibe").value,news:$("#cfgNews").value.trim(),useBrave:$("#cfgUseBrave").checked};
+    world=$("#cfgWorld").value;
+    document.querySelectorAll("[data-ck]").forEach(t=>scripts[t.dataset.ck]=t.value);
+    persist();startGame();
+  };
+
+  $("#btnSolve").onclick=openSolve;
+  $("#solveCancel").onclick=()=>$("#solveOverlay").classList.remove("show");
+  $("#solveSubmit").onclick=async()=>{
+    const h=$("#solveText").value.trim();if(!h)return;
+    $("#solveOverlay").classList.remove("show");setBusy(true);await endGame(h);};
+});
+</script>
+</body>
+</html>

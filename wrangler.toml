@@ -1,0 +1,10 @@
+name = "san-que-yi"
+compatibility_date = "2024-11-01"
+pages_build_output_dir = "."
+
+# 每日全站调用预算上限（所有访客共享一个池子）。
+# 创建 KV namespace: wrangler kv namespace create QUOTA
+# 把下面 id 换成返回的 id（或用 --preview）。
+[[kv_namespaces]]
+binding = "QUOTA"
+id = "在此填入 wrangler kv namespace create QUOTA 返回的 id"
