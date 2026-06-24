@@ -7,4 +7,4 @@ pages_build_output_dir = "."
 # 把下面 id 换成返回的 id（或用 --preview）。
 [[kv_namespaces]]
 binding = "QUOTA"
-id = "db1d0e0d94cd40cba1556255e19dfeb5"
+id = "在此填入 wrangler kv namespace create QUOTA 返回的 id"
