@@ -14,7 +14,7 @@ export async function onRequestPost(context) {
 
   const system = String(body.system || "").slice(0, 9000);
   const user = String(body.user || "").slice(0, 14000);
-  const maxTokens = Math.min(Math.max(parseInt(body.maxTokens) || 400, 1), 1000);
+  const maxTokens = Math.min(Math.max(parseInt(body.maxTokens) || 400, 1), 4000);
   const temperature = typeof body.temperature === "number"
     ? Math.min(Math.max(body.temperature, 0), 1.5) : 0.9;
 
@@ -40,7 +40,14 @@ export async function onRequestPost(context) {
   if (!r.ok) return json({ error: "upstream " + r.status + ": " + (await r.text()).slice(0, 200) }, 502);
 
   const j = await r.json();
-  return json({ text: (j.choices?.[0]?.message?.content || "").trim() });
+  const msg = j.choices?.[0]?.message || {};
+  // 兼容 reasoning 模型（如 DeepSeek V4 Flash Free）：优先 content；为空则取 reasoning_content 末尾作为兜底
+  let text = (msg.content || "").trim();
+  if (!text && msg.reasoning_content) {
+    const parts = msg.reasoning_content.trim().split(/[。\n!?！？]/).filter(Boolean);
+    text = parts[parts.length - 1] || "";
+  }
+  return json({ text });
 }
 
 // 当日预算快照。未绑定 KV → 返回 null（本地开发不限流）。
