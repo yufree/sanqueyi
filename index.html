@@ -273,7 +273,12 @@ async function llm(system,userText,{temperature=0.9,maxTokens=400}={}){
     headers:{"content-type":"application/json","authorization":"Bearer "+(cfg.key||"x")},
     body:JSON.stringify({model:cfg.model,temperature,max_tokens:maxTokens,messages:[{role:"system",content:system},{role:"user",content:userText}]})});
   if(!r.ok)throw new Error("API "+r.status+": "+(await r.text()).slice(0,200));
-  const j=await r.json();return (j.choices?.[0]?.message?.content||"").trim();
+  const j=await r.json();
+  // 兼容推理模型（reasoning_content）：优先 content，为空则取 reasoning 末尾
+  const msg=j.choices?.[0]?.message||{};
+  let text=(msg.content||"").trim();
+  if(!text&&msg.reasoning_content){const p=msg.reasoning_content.trim().split(/[。\n!?！？]/).filter(Boolean);text=p[p.length-1]||"";}
+  return text;
 }
 
 /* ========= 状态 ========= */
@@ -340,7 +345,7 @@ ${world||"(暂无,这是第一案)"}
 3. 这三条线索拼起来能逼近真相,但每人都只看到一角且带偏见。失踪者本人不分配线索。
 只输出一个 JSON,不要任何额外文字、不要markdown代码块:
 {"hook":"1-2句开场背景(可含时事),交代他怎么失联的","truth":"今日真相:黑色幽默+2-3种都成立的解释,写清楚最贴合的一种和其它可能","clues":{${present.map(k=>`"${k}":"${PUBLIC[k].name}独有的线索+他的偏见解读"`).join(",")}}}`;
-  const out=await llm(sys,"现在生成今天的案件 JSON。",{temperature:1.0,maxTokens:900});
+  const out=await llm(sys,"现在生成今天的案件 JSON。",{temperature:1.0,maxTokens:2500});
   CASE=parseCase(out,missing,present);
 }
 function parseCase(raw,missing,present){
@@ -410,7 +415,7 @@ ${CASE.clues[k]||"(你没有特别的独家线索,凭性格和常识参与讨论
 只输出你这一条发言,不要写名字前缀、不要引号、不要解释。`;
   const convo="群聊记录:\n----\n"+publicText()+"\n----\n现在轮到你("+PUBLIC[k].name+")发言,自然接话。";
   const t=typing(k);
-  try{const o=await llm(sys,convo,{temperature:0.95,maxTokens:280});t.remove();addMsg(k,o||"（沉默了一下）");}
+  try{const o=await llm(sys,convo,{temperature:0.95,maxTokens:1000});t.remove();addMsg(k,o||"（沉默了一下）");}
   catch(e){t.remove();addMsg("sys","⚠ "+PUBLIC[k].name+" 调用失败："+e.message);throw e;}
 }
 function setBusy(b){busy=b;$("#btnSend").disabled=b||ended;$("#input").disabled=b||ended;$("#btnSolve").disabled=b||!CASE;}
@@ -436,7 +441,7 @@ async function endGame(h){
     const sys=scripts[k]+"\n"+TONE+`\n\n【游戏结束】新朋友对${PUBLIC[CASE.missing].name}失踪给出了最终推断。你并不知道真正答案,只能凭群里聊过的线索、以及你自己的看法与偏见评判它靠不靠谱。\n输出格式:第一行严格写'评分：X/10'(X为0-10整数),换行后用你的人设语气写1-2句点评。只输出这些。`;
     const user="新朋友的推断:「"+h+"」\n\n群聊记录:\n"+publicText();
     const t=typing(k,"打分中…");
-    try{const o=await llm(sys,user,{temperature:0.7,maxTokens:200});t.remove();
+    try{const o=await llm(sys,user,{temperature:0.7,maxTokens:800});t.remove();
       const m=o.match(/评分[:：]\s*([0-9]{1,2})/);
       scoreList.push({name:PUBLIC[k].name,score:m?+m[1]:null});
       addMsg(k,o.replace(/^评分[:：].*$/m,"").trim()||o,{tag:m?("评分 "+m[1]+"/10"):null});}
@@ -455,14 +460,14 @@ async function endGame(h){
   const user="新朋友的最终推断:「"+h+"」\n\n完整群聊记录:\n"+publicText();
   const t=typing(mk,"正在输入…");
   let revealText="";
-  try{const o=await llm(sys,user,{temperature:0.95,maxTokens:520});t.remove();revealText=o;addMsg(mk,o,{reveal:true});}
+  try{const o=await llm(sys,user,{temperature:0.95,maxTokens:1500});t.remove();revealText=o;addMsg(mk,o,{reveal:true});}
   catch(e){t.remove();addMsg("sys","⚠ "+PUBLIC[mk].name+" 上线失败："+e.message);}
 
   // 自动归档到世界书（跨案件连续性）
   try{
     const wsys="你是这部'四发小'连续剧的资料员。基于刚结束的这一案,提炼1-3条对【以后案件】有长期连续性价值的既定设定或往事(每条一句话,客观简洁,不要复述剧情、不要评价)。每条以'- '开头,只输出条目。";
     const wuser="今日失踪者:"+PUBLIC[mk].name+"\n今日真相:"+CASE.truth+"\n玩家推断:"+h+"\n群聊节选:\n"+publicText().slice(-1400);
-    const entry=(await llm(wsys,wuser,{temperature:0.5,maxTokens:220})).trim();
+    const entry=(await llm(wsys,wuser,{temperature:0.5,maxTokens:800})).trim();
     const ds=new Date().toLocaleDateString('zh-CN');
     world=(world?world+"\n\n":"")+"【第"+CASE.ep+"集·"+ds+"·"+PUBLIC[mk].name+"失踪案】\n"+entry;
     ep=CASE.ep;persist();
